@@ -7,7 +7,7 @@
 
 import Foundation
 
-final class Storage {
+final private class Storage {
     private var events: [Event] = []
     private let lock = NSLock()
 
@@ -17,10 +17,16 @@ final class Storage {
         events.removeAll()
     }
 
-    func append(_ events: [Event]) {
+    func append(_ events: [Event], shouldSort: Bool = true) {
         lock.lock()
         defer { lock.unlock() }
-        self.events.append(contentsOf: events)
+        if let lastEvent = events.last,
+           let firstStartDate = self.events.first?.startDate,
+           lastEvent.startDate < firstStartDate {
+            self.events.insert(contentsOf: events, at: 0)
+        } else {
+            self.events.append(contentsOf: events)
+        }
     }
 
     func getEvents() -> [Event] {
@@ -29,7 +35,6 @@ final class Storage {
         return events
     }
 }
-
 
 @objc class SearchManager: NSObject {
     private let storage: Storage = .init()
@@ -40,68 +45,94 @@ final class Storage {
 
     private let group = DispatchGroup()
     private let queue = DispatchQueue(label: "com.search.queue", attributes: .concurrent)
-    private let lock = NSLock()
+    private let searchDebounceInterval: TimeInterval
+    private var timer: Timer?
+    private var searchCompletion: (([Event]) -> Void)?
 
     @objc override init() {
-//        self.allEvents = events
-
-
-//        let events: UnsafeMutablePointer<Event?> = fetchEvents(startDate, endDate)// as? UnsafeMutablePointer<Event>
-//        let buffer = UnsafeMutableBufferPointer(start: events, count: 10000)
-//        let array = Array(buffer)
-//        print(array.first??.title)
+        self.searchDebounceInterval = 0.3
     }
 
-    @objc func search(text: String, completion: (([Event]) -> Void)?) {
-
-        let startDate = self.calendar.date(byAdding: .year, value: -5, to: date)
-        let endDate = self.calendar.date(byAdding: .year, value: 5, to: date)
-        guard let startDate, let endDate else {
+    @objc func search(query: String, completion: (([Event]) -> Void)?) {
+        let startDate = calendar.date(byAdding: .year, value: -5, to: date)
+        let endDate = calendar.date(byAdding: .year, value: 5, to: date)
+        if !query.isEmpty, let startDate, let endDate {
+            searchCompletion = completion
+            schedulerDebouncer(query: query, startDate: startDate, endDate: endDate)
+        } else {
+            isActive = false
+            cancelDebouncer()
+            searchCompletion = nil
             completion?([])
-            return
         }
+    }
+}
 
+// MARK: Search
+private extension SearchManager {
+    func search(text: String, startDate: Date, endDate: Date) {
+        isActive = true
         storage.clear()
 
         var currentDate = startDate
-        var nextDate = startDate
+        var nextDate: Date? = startDate
         while nextDate != nil, currentDate < endDate {
-
-            let date = self.calendar.date(byAdding: .year, value: 2, to: currentDate)
-            if let nextDate {
-                startSearch(startDate: currentDate, endDate: nextDate, text: text)
-                currentDate = nextDate
-            } else {
+            let date = calendar.date(byAdding: .year, value: 2, to: currentDate)
+            if let date, date < endDate {
+                chunkSearch(startDate: currentDate, endDate: date, query: text)
+                currentDate = date
                 nextDate = date
+            } else {
+                nextDate = nil
             }
         }
 
         group.notify(queue: .main) { [weak self] in
             guard let self else { return }
-            completion?(storage.getEvents())
-            print("finish")
+            isActive = false
+            searchCompletion?(storage.getEvents())
         }
     }
 
-    func startSearch(startDate: Date, endDate: Date, text: String) {
+    func chunkSearch(startDate: Date, endDate: Date, query: String) {
         group.enter()
 
-        queue.async { [weak self] in
-            let events: UnsafeMutablePointer<Event?> = fetchEvents(startDate, endDate)
+        queue.async {
+            let events: UnsafeMutablePointer<Event> = fetchEvents(startDate, endDate)
             let buffer = UnsafeMutableBufferPointer(start: events, count: 10000)
             let bufferArray = Array(buffer)
 
-            let filterArray = bufferArray.filter { event in
-                if let event, event.title.contains(text.lowercased()) {
+            let filteredArray = bufferArray.filter { event in
+                if event.title.lowercased().contains(query.lowercased()) {
                     return true
                 }
                 return false
             }
-            let array: [Event] = filterArray.compactMap(\.self)
-            self?.storage.append(array)
-
-            self?.group.leave()
+            self.storage.append(filteredArray)
+            self.group.leave()
         }
     }
-
 }
+
+// MARK: Debounce action
+extension SearchManager {
+    func cancelDebouncer() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    func schedulerDebouncer(query: String, startDate: Date, endDate: Date) {
+        cancelDebouncer()
+
+        timer = Timer.scheduledTimer(
+            withTimeInterval: searchDebounceInterval,
+            repeats: false,
+            block: { [weak self] _ in
+                guard let self else { return }
+                cancelDebouncer()
+                search(text: query, startDate: startDate, endDate: endDate)
+            }
+        )
+    }
+}
+

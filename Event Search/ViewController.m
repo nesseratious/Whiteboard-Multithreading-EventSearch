@@ -16,10 +16,8 @@
 @property (nonatomic, direct) UISearchBar *searchBar;
 @property (nonatomic, direct) Event * __strong *events;
 @property (nonatomic, direct) NSInteger eventCount;
-@property (nonatomic, direct) TestClass *testClass;
 @property (nonatomic, direct) SearchManager *searchManager;
 
-@property (nonatomic, direct) Boolean isSearchActive;
 @property (nonatomic, direct) NSArray<Event*> *searchEvents;
 
 @end
@@ -29,7 +27,6 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.testClass = [[TestClass alloc] init];
     self.searchManager = [[SearchManager alloc] init];
 
 // MARK: - Example Code
@@ -58,7 +55,7 @@
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (self.searchEvents.count > 0) {
+    if (self.searchBar.text.length > 0) {
         return self.searchEvents.count;
     } else {
         return self.eventCount;
@@ -69,7 +66,7 @@
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"EventCell" forIndexPath:indexPath];
 
     Event *event;
-    if (self.searchEvents.count > 0) {
+    if (self.searchBar.text.length > 0) {
         event = self.searchEvents[indexPath.row];
     } else {
         event = self.events[indexPath.row];
@@ -86,26 +83,18 @@
 }
 
 - (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText {
-    [self.testClass printMe];
-
-    if (searchText.length == 0) {
+    if (searchText.length > 0) {
+        NSLog(@"start search");
+        __weak typeof(self) weakSelf = self;
+        [self.searchManager searchWithQuery:searchText completion:^(NSArray<Event *> * _Nonnull events) {
+            weakSelf.searchEvents = events;
+            [weakSelf.tableView reloadData];
+            NSLog(@"end search");
+        }];
+    } else {
         self.searchEvents = [[NSArray alloc] init];
         [self.tableView reloadData];
-    } else if (self.isSearchActive == NO) {
-        [self startSearch:searchText];
     }
 }
 
-- (void)startSearch:(NSString*)text {
-    self.isSearchActive = YES;
-
-    __weak typeof(self) weakSelf = self;
-    [self.searchManager searchWithText:text completion:^(NSArray<Event *> * _Nonnull events) {
-        weakSelf.searchEvents = events;
-        [weakSelf.tableView reloadData];
-        weakSelf.isSearchActive = NO;
-    }];
-}
-
 @end
-

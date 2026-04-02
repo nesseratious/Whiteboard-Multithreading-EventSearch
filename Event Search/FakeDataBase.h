@@ -10,4 +10,4 @@
 @class Event;
 
 // For the simplicity of the task we assume that this function always returns 10000 items
-Event * __strong * fetchEvents(NSDate *startDate, NSDate *endDate);
+Event * _Nonnull __strong * _Nonnull fetchEvents(NSDate *startDate, NSDate *endDate);

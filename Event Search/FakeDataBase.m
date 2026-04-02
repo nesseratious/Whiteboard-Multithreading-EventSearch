@@ -16,7 +16,7 @@ int comparator(const void *event1, const void *event2);
 
 // For the simplicity of the task we assume that this function always returns 10000 events
 // Event dates are always in acceding order
-Event * __strong *fetchEvents(NSDate *startDate, NSDate *endDate) {
+Event * _Nonnull __strong * fetchEvents(NSDate *startDate, NSDate *endDate) {
     Event * __strong *eventsBuffer = (Event * __strong *)calloc(10000, sizeof(Event *));
     
     for (NSUInteger i = 0; i < 10000; i++) {

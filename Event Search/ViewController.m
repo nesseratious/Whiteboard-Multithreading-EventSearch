@@ -16,8 +16,8 @@
 @property (nonatomic, direct) UISearchBar *searchBar;
 @property (nonatomic, direct) Event * __strong *events;
 @property (nonatomic, direct) NSInteger eventCount;
-@property (nonatomic, direct) SearchManager *searchManager;
 
+@property (nonatomic, direct) SearchManager *searchManager;
 @property (nonatomic, direct) NSArray<Event*> *searchEvents;
 
 @end
@@ -84,12 +84,10 @@
 
 - (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)searchText {
     if (searchText.length > 0) {
-        NSLog(@"start search");
         __weak typeof(self) weakSelf = self;
         [self.searchManager searchWithQuery:searchText completion:^(NSArray<Event *> * _Nonnull events) {
             weakSelf.searchEvents = events;
             [weakSelf.tableView reloadData];
-            NSLog(@"end search");
         }];
     } else {
         self.searchEvents = [[NSArray alloc] init];
